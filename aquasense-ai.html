@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaSense AI - Smart Hostel Water Monitoring</title>
+<style>
+/* ================= THEME ================= */
+:root{
+  --bg:#04121e; --bg2:#072a3f; --card:rgba(9,38,58,.78); --line:rgba(45,212,191,.22);
+  --txt:#e6f7fb; --mut:#8fb5c4; --teal:#2dd4bf; --cyan:#22d3ee;
+  --green:#22c55e; --amber:#f59e0b; --red:#ef4444; --blue:#3b82f6;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt);
+  background:radial-gradient(1200px 600px at 80% -10%,#0b4a63 0%,transparent 60%),linear-gradient(180deg,var(--bg2),var(--bg));
+  min-height:100vh;line-height:1.35}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1rem;margin:0 0 10px;color:var(--cyan);letter-spacing:.02em}
+h3{font-size:.82rem;margin:10px 0 6px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+button{font:inherit;cursor:pointer}
+.muted{color:var(--mut)} .small{font-size:.78rem}
+
+/* ---------- header + status bar ---------- */
+.hdr{padding:14px 16px 10px;border-bottom:1px solid var(--line);background:rgba(3,16,28,.6);backdrop-filter:blur(6px);position:sticky;top:0;z-index:20}
+.hdr-top{display:flex;align-items:center;gap:10px}
+.logo{font-size:1.7rem}
+.statusbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:.76rem;font-weight:700;
+  border:1px solid var(--line);background:rgba(45,212,191,.08);color:var(--txt)}
+.pill.sdg{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.5);color:#86efac}
+.pill.live{color:#86efac;border-color:rgba(34,197,94,.5)}
+.pill.paused{color:#fcd34d;border-color:rgba(245,158,11,.6)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.2s infinite}
+.paused .dot{background:var(--amber);animation:none}
+@keyframes pulse{50%{opacity:.25}}
+.pillbtn{cursor:pointer;color:var(--mut)}
+.pillbtn.on{color:#fcd34d;border-color:rgba(245,158,11,.7);background:rgba(245,158,11,.12)}
+.pill.clock{margin-left:auto;color:var(--cyan)}
+
+/* ---------- layout ---------- */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:14px;max-width:1280px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+aside{position:sticky;top:112px;align-self:start;max-height:calc(100vh - 124px);overflow:auto}
+@media(max-width:900px){
+  .grid{grid-template-columns:1fr;padding:10px}
+  aside{position:static;max-height:none;order:-1}
+  .pill.clock{margin-left:0}
+}
+
+/* ---------- badges ---------- */
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.05em;border:1px solid}
+.b-green{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(34,197,94,.5)}
+.b-amber{background:rgba(245,158,11,.16);color:#fbbf24;border-color:rgba(245,158,11,.55)}
+.b-red{background:rgba(239,68,68,.18);color:#f87171;border-color:rgba(239,68,68,.6)}
+.b-blue{background:rgba(59,130,246,.18);color:#93c5fd;border-color:rgba(59,130,246,.6)}
+.b-red.blink{animation:pulse 1s infinite}
+.tag{display:inline-block;margin-left:4px;padding:0 6px;border-radius:6px;font-size:.68rem;font-weight:800;background:rgba(255,255,255,.1)}
+.tag.hi{background:rgba(239,68,68,.25);color:#fca5a5}
+.tag.em{background:rgba(245,158,11,.25);color:#fcd34d}
+
+/* ---------- KPIs ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi small{color:var(--mut);display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em}
+.kpi b{font-size:1.35rem;color:var(--cyan)} .kpi i{display:block;font-style:normal;font-size:.72rem;color:var(--mut)}
+
+/* ---------- tank ---------- */
+.tankwrap{display:flex;gap:16px;flex-wrap:wrap}
+.tank{position:relative;width:140px;height:220px;border:3px solid rgba(125,211,252,.55);border-radius:16px 16px 24px 24px;overflow:hidden;background:rgba(2,18,30,.75);flex:none}
+.water{position:absolute;left:0;right:0;bottom:0;height:85%;background:linear-gradient(180deg,#22d3ee,#0e7490 60%,#155e75);transition:height .9s ease}
+.water::before{content:"";position:absolute;top:-10px;left:-50%;width:200%;height:20px;
+  background:radial-gradient(ellipse at 50% 100%,#22d3ee 55%,transparent 56%) repeat-x;background-size:40px 20px;animation:wave 3s linear infinite}
+.water.low{background:linear-gradient(180deg,#fbbf24,#b45309)} .water.low::before{background:radial-gradient(ellipse at 50% 100%,#fbbf24 55%,transparent 56%) repeat-x;background-size:40px 20px}
+.water.crit{background:linear-gradient(180deg,#f87171,#991b1b)} .water.crit::before{background:radial-gradient(ellipse at 50% 100%,#f87171 55%,transparent 56%) repeat-x;background-size:40px 20px}
+@keyframes wave{to{transform:translateX(40px)}}
+.tick{position:absolute;left:0;width:12px;border-top:2px solid rgba(255,255,255,.35)}
+.tankpct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.9rem;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.tankinfo{flex:1;min-width:230px}
+.big{font-size:1.8rem;font-weight:800;color:#fff;margin-bottom:4px}
+.sensor{margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:10px;background:rgba(2,18,30,.4)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cmp div{padding:8px;border-radius:8px;background:rgba(255,255,255,.04)}
+.cmp label{font-size:.68rem;color:var(--mut);display:block;letter-spacing:.06em}
+.cmp b{font-size:1.15rem} .cmp .raw b{color:#fbbf24} .cmp .fil b{color:var(--teal)}
+.cmp small{display:block;color:var(--mut);font-size:.72rem}
+
+/* ---------- floors ---------- */
+.floors{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:620px){.floors{grid-template-columns:1fr}}
+.floor{padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(2,18,30,.5)}
+.floor .row{display:flex;justify-content:space-between;align-items:center}
+.floor h4{margin:0;font-size:1rem}
+.bar{height:8px;border-radius:6px;background:rgba(255,255,255,.1);margin:10px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;transition:width .6s}
+.nowater{color:#fca5a5;font-size:.85rem;margin-top:4px}
+.fnote{font-size:.76rem;color:#fcd34d;margin-top:3px}
+
+/* ---------- 1-tap ---------- */
+.sel{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+select,input[type=datetime-local],input[type=date]{background:#06283b;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 8px;font:inherit;max-width:100%}
+.tapbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.tapbtns{grid-template-columns:1fr}}
+.big-btn{padding:18px 10px;border-radius:14px;border:0;font-size:1.1rem;font-weight:800;color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);transition:transform .08s}
+.big-btn:active{transform:scale(.97)}
+.big-btn small{display:block;font-weight:500;font-size:.76rem;opacity:.9;margin-top:3px}
+.btn-tap{background:linear-gradient(135deg,#0ea5e9,#0369a1)} .btn-dirty{background:linear-gradient(135deg,#b45309,#78350f)}
+#tapMsg{min-height:1.3em;margin-top:8px;font-size:.85rem;color:#86efac}
+
+/* ---------- tickets ---------- */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:680px;font-size:.86rem}
+th{text-align:left;color:var(--mut);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
+td .sub{font-size:.72rem;color:var(--mut)}
+tr.esc td{background:rgba(239,68,68,.08)}
+.rbtn{padding:3px 9px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);font-size:.72rem}
+
+/* ---------- pattern + log ---------- */
+.pats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+@media(max-width:560px){.pats{grid-template-columns:1fr}}
+.pat{padding:10px;border-radius:10px;border:1px solid var(--line);background:rgba(2,18,30,.5);font-size:.84rem}
+.pat.active{border-color:var(--cyan);box-shadow:0 0 0 2px rgba(34,211,238,.25) inset}
+.pat.leak.active{border-color:var(--red);box-shadow:0 0 0 2px rgba(239,68,68,.3) inset}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{font-size:.72rem;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.chip.on{color:#fcd34d;border-color:rgba(245,158,11,.7);background:rgba(245,158,11,.12)}
+canvas{width:100%;height:190px;display:block;background:rgba(2,18,30,.55);border-radius:10px;border:1px solid var(--line)}
+.log{max-height:300px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.76rem;background:rgba(2,12,20,.6);border-radius:10px;padding:8px}
+.ln{padding:2px 0;border-bottom:1px dotted rgba(255,255,255,.06)}
+.ln .ts{color:var(--mut);margin-right:6px}
+.ln.ok{color:#86efac}.ln.warn{color:#fcd34d}.ln.err{color:#fca5a5}.ln.quiet{color:#7d95a1;font-style:italic}.ln.sim{color:#93c5fd}
+
+/* ---------- simulator ---------- */
+details.sim summary{cursor:pointer;font-weight:800;color:var(--cyan);list-style:none;font-size:1rem}
+.simclock{font-size:1.5rem;font-weight:800;margin:8px 0 0}
+.ctl{margin:10px 0}
+.ctl label{display:flex;justify-content:space-between;font-size:.8rem;color:var(--mut);margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--teal)}
+.sbtn{display:block;width:100%;text-align:left;padding:9px 11px;margin:6px 0 0;border-radius:10px;border:1px solid var(--line);
+  background:rgba(45,212,191,.1);color:var(--txt);font-weight:700;font-size:.84rem}
+.sbtn:hover{background:rgba(45,212,191,.2)}
+.sbtn small{display:block;font-weight:400;color:var(--mut);font-size:.72rem}
+.sbtn.danger{background:rgba(239,68,68,.14)}
+.row2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mini{padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--txt);font-size:.78rem}
+</style>
+</head>
+<body>
+
+<!-- ================= HEADER ================= -->
+<header class="hdr">
+  <div class="hdr-top">
+    <div class="logo">💧</div>
+    <div>
+      <h1>AquaSense AI - Smart Hostel Water Monitoring</h1>
+      <div class="muted small">Fault management prototype · all sensor data is simulated</div>
+    </div>
+  </div>
+  <div class="statusbar">
+    <span class="pill sdg">SDG 6 Clean Water</span>
+    <span class="pill live" id="livePill"><i class="dot"></i><span id="liveTxt">LIVE</span></span>
+    <button class="pill pillbtn" id="holPill" onclick="toggleHoliday()">Holiday Mode OFF</button>
+    <span class="pill clock" id="clockPill">--</span>
+  </div>
+</header>
+
+<main class="grid">
+<div class="col">
+
+  <!-- KPI cards -->
+  <div class="kpis">
+    <div class="kpi"><small>Avg detection time</small><b id="kAvg">—</b><i id="kAvgS">target &lt; 5 min</i></div>
+    <div class="kpi"><small>Night liters saved</small><b id="kSaved">0 L</b><i>estimated</i></div>
+    <div class="kpi"><small>Tickets open / resolved</small><b id="kTix">0 / 0</b><i id="kTixS">&nbsp;</i></div>
+    <div class="kpi"><small>False alarms</small><b id="kFalse">0</b><i id="kFalseS">&nbsp;</i></div>
+  </div>
+
+  <!-- 1. TANK -->
+  <section class="card">
+    <h2>1 · Tank Status</h2>
+    <div class="tankwrap">
+      <div class="tank">
+        <div class="water" id="water"></div>
+        <div class="tick" style="bottom:25%"></div><div class="tick" style="bottom:50%"></div><div class="tick" style="bottom:75%"></div>
+        <div class="tankpct" id="tankPct">85%</div>
+      </div>
+      <div class="tankinfo">
+        <div class="big" id="tankBig">85% FULL</div>
+        <span class="badge b-green" id="tankBadge">NORMAL</span>
+        <span class="badge b-red blink" id="tankLeak" style="display:none">LEAK</span>
+        <div class="muted small" style="margin-top:6px" id="tankUpd">Last updated —</div>
+        <div class="sensor">
+          <h3 style="margin-top:0">HC-SR04 ultrasonic · Raw vs Filtered</h3>
+          <div class="cmp">
+            <div class="raw"><label>RAW</label><b id="rawPct">—</b><small id="rawCm">—</small></div>
+            <div class="fil"><label>FILTERED (5-pt moving avg)</label><b id="filPct">—</b><small id="filCm">—</small></div>
+          </div>
+          <div class="muted small" style="margin-top:6px" id="filterNote">Outlier filter: jumps &gt; 30% in one reading are ignored.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. FLOORS -->
+  <section class="card">
+    <h2>2 · Floor Status</h2>
+    <div class="floors" id="floors"></div>
+  </section>
+
+  <!-- 3. 1-TAP REPORTS -->
+  <section class="card">
+    <h2>3 · 1-Tap Student Reports</h2>
+    <div class="sel">
+      <select id="selFloor"><option value="1st">1st Floor</option><option value="2nd">2nd Floor</option><option value="3rd" selected>3rd Floor</option></select>
+      <select id="selTap"><option>Tap 1</option><option>Tap 2</option><option>Tap 3</option><option>Tap 4</option><option>Tap 5</option><option>Tap 6</option></select>
+    </div>
+    <div class="tapbtns">
+      <button class="big-btn btn-tap" onclick="studentReport('tap')">🚰 My Tap Issue<small>my particular tap / bathroom tap is not coming</small></button>
+      <button class="big-btn btn-dirty" onclick="studentReport('dirty')">🟤 Brown / Dirty Water<small>water colour is brown or not good</small></button>
+    </div>
+    <div id="tapMsg"></div>
+    <div class="muted small">Reports are tap-level. Floor-level faults are auto-detected. Duplicate reports (same floor + tap) are grouped into one ticket with a count.</div>
+  </section>
+
+  <!-- 4. TICKETS -->
+  <section class="card">
+    <h2>4 · Live Tickets</h2>
+    <div class="tw">
+      <table>
+        <thead><tr><th>ID</th><th>Type</th><th>Floor</th><th>Created</th><th>Status</th><th>Source</th><th>Elapsed</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 6. PATTERN DETECTION -->
+  <section class="card">
+    <h2>6 · Pattern Detection</h2>
+    <div class="chips" id="chips"></div>
+    <div class="pats">
+      <div class="pat" id="p1"><b>Pattern 1 — Fast drop, then stop</b><br><span class="muted">= Normal usage / washing → no complaint</span></div>
+      <div class="pat leak" id="p2"><b>Pattern 2 — Slow drop that never stops</b><br><span class="muted">= Leakage → auto complaint</span><div id="p2info" class="small" style="margin-top:4px"></div></div>
+    </div>
+    <div class="muted small" style="margin-bottom:6px">Current classification: <b id="patNow" style="color:var(--cyan)">—</b> · live tank level (last 2 h) · <span style="color:#fbbf24">● raw</span> <span style="color:var(--teal)">— filtered</span></div>
+    <canvas id="chart"></canvas>
+  </section>
+
+  <!-- 5. LOG -->
+  <section class="card">
+    <h2>5 · Live Event Log</h2>
+    <div class="log" id="log"></div>
+  </section>
+</div>
+
+<!-- ================= SIMULATOR ================= -->
+<aside class="card">
+  <details class="sim" id="simBox" open>
+    <summary>🎛 Simulator Controls</summary>
+    <div class="simclock" id="simClock">--</div>
+    <div class="muted small" id="simDate">--</div>
+
+    <div class="ctl">
+      <label><span>Time speed</span><b id="spdLbl">10x</b></label>
+      <input type="range" id="spd" min="0" max="2" step="1" value="1">
+      <div class="muted small" style="display:flex;justify-content:space-between"><span>1x</span><span>10x</span><span>60x</span></div>
+      <div class="row2" style="margin-top:6px"><button class="mini" id="pauseBtn" onclick="togglePause()">⏸ Pause</button><span class="muted small">1x = 1 sim-minute per second</span></div>
+    </div>
+
+    <div class="ctl">
+      <label><span>Set time</span></label>
+      <div class="row2"><input type="datetime-local" id="setTime"><button class="mini" onclick="applySetTime()">Set</button></div>
+    </div>
+
+    <div class="ctl">
+      <label><span>Tank level (manual)</span><b id="tankSliderLbl">85%</b></label>
+      <input type="range" id="tankSlider" min="0" max="100" step="1" value="85">
+    </div>
+
+    <div class="ctl">
+      <label><span>Holiday / Emergency mode</span><b id="holLbl">OFF</b></label>
+      <div class="row2"><button class="mini" onclick="toggleHoliday()">Toggle</button>
+        <input type="date" id="hFrom"><span class="muted">→</span><input type="date" id="hTo"></div>
+    </div>
+
+    <h3>Scenarios</h3>
+    <button class="sbtn" onclick="scenarioFloorDrop()">Simulate 3rd Floor Water Drop<small>isolate floor → 5-min rule → ticket + live timer → auto-resolve</small></button>
+    <button class="sbtn" onclick="scenarioNightLeak()">Simulate 2 AM Leak<small>slow night drop flagged → Night Leak ticket + liters wasted</small></button>
+    <button class="sbtn" onclick="scenarioLaundryRush()">Simulate Sunday Laundry + 6-9 AM Rush<small>spike ignored, 0 false alarms, escalate if &gt; 30 min</small></button>
+    <button class="sbtn" onclick="scenarioHoliday()">Simulate 10-Day Holiday + 1-Tap Report<small>quiet log, duplicates grouped, emergency tickets</small></button>
+    <button class="sbtn" onclick="scenarioUsageSpike()">Simulate Normal Usage Spike<small>fast drop then stop → Pattern 1, no complaint</small></button>
+    <button class="sbtn danger" onclick="resetAll()">Reset All<small>back to the pre-loaded demo state</small></button>
+
+    <h3>Extras</h3>
+    <div class="row2">
+      <button class="mini" onclick="injectGlitch()">⚡ Inject sensor glitch</button>
+      <button class="mini" onclick="fixLeak()">🔧 Fix leak</button>
+    </div>
+  </details>
+</aside>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+   AquaSense AI – Smart Hostel Water Monitoring & Fault Management
+   One-file prototype (vanilla JS). Everything is simulated in-browser.
+   Simulation time is "wall-clock style": stored as ms and read with UTC getters.
+   One engine step = 1 simulated minute.
+   ===================================================================== */
+
+/* ---------------- CONFIG ---------------- */
+const CAP_L = 10000;            // tank capacity in litres (1% = 100 L)
+const TANK_CM = 200;            // tank height seen by the HC-SR04 sensor
+const LEAK_RATE = 0.12;         // % per minute (= 12 L/min)
+const FLOORS = ['1st','2nd','3rd'];
+const BASE_P = {'1st':82,'2nd':72,'3rd':64};   // nominal floor pressure (% of nominal)
+const P_NORMAL = 45, P_NOWATER = 15;            // status thresholds
+const SPEEDS = [1,10,60];
+const MIN = 60000;
+let S = null;                   // the whole simulation state
+
+/* ---------------- tiny helpers ---------------- */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const avg = a => a.reduce((x,y)=>x+y,0)/a.length;
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const D = ms => new Date(ms);
+const hourOf = ms => D(ms).getUTCHours();
+function fmtTime(ms){const d=D(ms);let h=d.getUTCHours();const m=d.getUTCMinutes();const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap;}
+function fmtDate(ms){const d=D(ms);return DAYS[d.getUTCDay()]+' '+d.getUTCDate()+' '+MONS[d.getUTCMonth()]+' '+d.getUTCFullYear();}
+function fmtDur(min){min=Math.max(0,Math.floor(min));return min<60?min+' min':Math.floor(min/60)+'h '+String(min%60).padStart(2,'0')+'m';}
+const isoDay = ms => D(ms).toISOString().slice(0,10);
+const toInput = ms => D(ms).toISOString().slice(0,16);
+function fromInput(s){const m=(s||'').match(/(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):null;}
+function mdLabel(s){const d=new Date(s+'T00:00:00Z');return MONS[d.getUTCMonth()]+' '+d.getUTCDate();}
+/* rule windows */
+const isNight   = ms => hourOf(ms) < 5;                                         // 12 AM – 5 AM
+const isRush    = ms => hourOf(ms) >= 6 && hourOf(ms) < 9;                      // 6 – 9 AM
+const isLaundry = ms => D(ms).getUTCDay()===0 && hourOf(ms)>=6 && hourOf(ms)<11; // Sunday laundry hours
+const floorLabel = f => f==='Tank' ? 'Tank' : f+' Floor';
+function holidayEff(){ return S.holiday.on && isoDay(S.now)>=S.holiday.from && isoDay(S.now)<=S.holiday.to; }
+
+/* ---------------- LOGGING ---------------- */
+function logAt(t,msg,level='info'){ S.log.push({t,msg,level}); if(S.log.length>400) S.log.shift(); }
+function log(msg,level='info'){ logAt(S.now,msg,level); }
+
+/* ---------------- STATE (with the pre-loaded demo from the slides) ---------------- */
+function freshState(){
+  const t0 = Date.UTC(2026,10,21,1,11);               // Sat 21 Nov 2026, 1:11 AM
+  S = {
+    now:t0, speed:10, paused:false,
+    tank:{level:85, leak:false, pump:false},
+    spike:null,                                        // active usage spike {left,rate,dip,cool}
+    sensor:{raw:85,filtered:85,window:[85,85,85,85,85],rejectStreak:0,rejected:0,glitch:false,note:''},
+    hist:[], rawHist:[],                               // filtered / raw tank level, 1 sample per sim minute
+    floors:{}, tickets:[], nextId:101, log:[], sched:[],
+    kpi:{nightSaved:0, spikesIgnored:0, falseAlarms:0},
+    holiday:{on:false, from:'2026-12-20', to:'2026-12-30'},
+    pattern:{name:'STABLE',rate:0,drop:0}, leakMin:0, flags:{}
+  };
+  for(let i=0;i<60;i++){ const v=85+(Math.random()-.5)*.2; S.hist.push(v); S.rawHist.push(v); }
+  FLOORS.forEach(f=>S.floors[f]={pressure:BASE_P[f],status:'NORMAL',lowMin:0,lowSince:null,fault:null,ticketId:null,note:''});
+
+  // Pre-loaded: 3rd floor LOW for 15 min, Ticket #101 opened 1:00 AM, will auto-resolve at 2:15 AM
+  const f3=S.floors['3rd'];
+  f3.pressure=24; f3.status='LOW'; f3.lowMin=16; f3.lowSince=Date.UTC(2026,10,21,0,56);
+  f3.fault={level:24, until:Date.UTC(2026,10,21,2,14)}; f3.ticketId=101;
+  S.tickets.push({id:101,type:'Water Interruption',floor:'3rd',tap:null,source:'Auto',kind:'floor',status:'OPEN',
+    priority:'NORMAL',createdAt:Date.UTC(2026,10,21,1,0),resolvedAt:null,count:1,detectMin:4,emergency:false,litres:0});
+  S.nextId=102;
+  logAt(Date.UTC(2026,10,21,0,56),'3rd Floor pressure LOW (24%) – tank healthy 85%, 1st & 2nd NORMAL → fault isolated to 3rd floor','warn');
+  logAt(Date.UTC(2026,10,21,1,0),'5-minute floor rule: 3rd Floor low for 5 min → Ticket #101 created – Water Interruption [Auto]','err');
+  log('Demo state loaded: Tank 85% · 1st & 2nd NORMAL · 3rd LOW (no water 15 min) · Ticket #101 open. Press play and watch it auto-resolve at 2:15 AM.','info');
+}
+
+/* =====================================================================
+   SENSOR LAYER
+   ===================================================================== */
+/* sensorFilter(): noise/outlier filter.
+   - ignore any reading that jumps > 30% from the last filtered value
+   - otherwise use a 5-point moving average
+   - if 3 readings in a row are "outliers" we accept it as a real change */
+function sensorFilter(raw){
+  const s=S.sensor; let rejected=false;
+  if(Math.abs(raw - s.filtered) > 30){
+    s.rejectStreak++;
+    if(s.rejectStreak>=3){ s.window=[raw]; s.rejectStreak=0; log(`Sensor: 3 consecutive jumps → accepted as real level change (${raw.toFixed(0)}%)`,'warn'); }
+    else { rejected=true; s.rejected++; s.note=`Outlier ignored: raw ${raw.toFixed(0)}% vs filtered ${s.filtered.toFixed(0)}% (jump > 30%)`;
+           log(`Sensor outlier IGNORED: raw ${raw.toFixed(0)}% vs filtered ${s.filtered.toFixed(1)}% (jump > 30% in one reading)`,'warn'); }
+  } else { s.rejectStreak=0; s.window.push(raw); if(s.window.length>5) s.window.shift(); }
+  if(!rejected) s.filtered = avg(s.window);
+  s.raw = raw;
+  return {raw, filtered:s.filtered, rejected};
+}
+
+/* Read the (simulated) HC-SR04: distance → level%, with noise and rare glitches */
+function readSensor(){
+  const lvl=S.tank.level; let raw;
+  if(S.sensor.glitch || Math.random()<0.004){            // random echo glitch
+    S.sensor.glitch=false;
+    raw = lvl>50 ? lvl-(35+Math.random()*25) : lvl+(35+Math.random()*25);
+  } else raw = lvl + (Math.random()-.5)*0.5;             // ± ~0.5 cm noise
+  raw = clamp(raw,0,100);
+  sensorFilter(raw);
+  S.hist.push(S.sensor.filtered); S.rawHist.push(raw);
+  if(S.hist.length>240){S.hist.shift();S.rawHist.shift();}
+}
+
+/* =====================================================================
+   PHYSICS (the "world" being simulated)
+   ===================================================================== */
+function physics(){
+  const hr=hourOf(S.now);
+  let drain = (hr<5) ? 0.003 : 0.015;                    // baseline hostel usage, % per minute
+  const sp=S.spike;
+  if(sp){ if(sp.left>0){ drain+=sp.rate; sp.left--; } else { sp.cool--; if(sp.cool<=0) S.spike=null; } }
+  if(S.tank.leak) drain+=LEAK_RATE;
+  if(S.tank.level<30) S.tank.pump=true; if(S.tank.level>=90) S.tank.pump=false;
+  S.tank.level = clamp(S.tank.level - drain + (S.tank.pump?0.8:0),0,100);
+
+  FLOORS.forEach(f=>{
+    const fl=S.floors[f];
+    let target = BASE_P[f]*Math.min(1,S.tank.level/25);
+    if(S.spike && S.spike.left>0) target*=S.spike.dip;
+    if(fl.fault){ if(S.now<fl.fault.until) target=fl.fault.level; else { fl.fault=null; log(`(sim) ${f} floor fault cleared – supply restoring`,'sim'); } }
+    fl.pressure = clamp(fl.pressure + (target-fl.pressure)*0.5 + (Math.random()-.5)*1.2,0,100);
+    fl.status = fl.pressure>=P_NORMAL ? 'NORMAL' : fl.pressure>=P_NOWATER ? 'LOW' : 'NO WATER';
+  });
+}
+
+/* =====================================================================
+   PATTERN CLASSIFIER
+   ===================================================================== */
+/* classifyPattern(): looks at the filtered level history (1 sample / minute)
+   Pattern 2 (LEAK)  : three consecutive 15-min segments each dropping slowly (0.8–8%) and still dropping now
+   Pattern 1 (USAGE) : a fast burst (≥4% in 6 min) in the last 30 min that has now stopped
+   FAST DROP         : currently dropping fast – wait & see                                   */
+function classifyPattern(){
+  const h=S.hist, n=h.length;
+  if(n<12) return {name:'LEARNING',rate:0,drop:0};
+  const d4=h[n-5]-h[n-1], d5=h[n-6]-h[n-1], d10=h[n-11]-h[n-1];
+  if(n>=46){
+    let ok=true;
+    for(let k=0;k<3;k++){ const dr=h[n-1-15*(k+1)]-h[n-1-15*k]; if(dr<0.8||dr>8) ok=false; }
+    if(ok && d10>=0.5){ const drop=h[n-46]-h[n-1]; return {name:'LEAK',rate:drop/45*CAP_L/100,drop}; }
+  }
+  if(d4>=3) return {name:'FAST DROP',rate:0,drop:d4};
+  let burst=0; for(let i=Math.max(0,n-30);i+5<n;i++) burst=Math.max(burst,h[i]-h[i+5]);
+  if(burst>=4 && d5<0.5) return {name:'NORMAL USAGE',rate:0,drop:burst};
+  return {name:'STABLE',rate:0,drop:0};
+}
+
+/* =====================================================================
+   TICKETS
+   ===================================================================== */
+/* createTicket(): the single place where tickets are born */
+function createTicket({type,floor,tap=null,source,kind,detectMin=null,emergency=false,quiet=false}){
+  const t={id:S.nextId++,type,floor,tap,source,kind,status:'OPEN',priority:'NORMAL',createdAt:S.now,resolvedAt:null,
+           count:1,detectMin,emergency,litres:0,cleanMin:0};
+  S.tickets.push(t);
+  const where=floorLabel(floor)+(tap?' · '+tap:'');
+  if(quiet) log(`(quiet) Emergency 1-Tap report accepted → Ticket #${t.id} – ${type} · ${where}`,'quiet');
+  else log(`Ticket #${t.id} created – ${type} · ${where} [${source}]`, source==='Auto'?'err':'warn');
+  return t;
+}
+
+/* 1-Tap student report; duplicates (same type + floor + tap) are grouped */
+function submitReport(kind,floor,tap){
+  const type = kind==='tap' ? 'My Tap Issue' : 'Brown / Dirty Water';
+  const he=holidayEff();
+  const ex=S.tickets.find(t=>t.kind===kind && t.floor===floor && t.tap===tap && t.status!=='RESOLVED');
+  let msg;
+  if(ex){
+    ex.count++; msg=`Duplicate report grouped into Ticket #${ex.id} (now ×${ex.count})`;
+    log(he?'(quiet) '+msg:msg, he?'quiet':'info');
+  } else {
+    const t=createTicket({type,floor,tap,source:'1-Tap',kind,emergency:he,quiet:he});
+    msg=`Ticket #${t.id} created for ${floor} floor · ${tap}`+(he?' (emergency)':'');
+    const same=S.tickets.filter(x=>x.kind===kind&&x.floor===floor&&x.status!=='RESOLVED');
+    if(same.length>=3 && !he) log(`${same.length} different taps on ${floor} floor report "${type}" → possible floor-level fault, cross-checking pressure sensors`,'warn');
+  }
+  return msg;
+}
+function studentReport(kind){
+  const msg=submitReport(kind,$('selFloor').value,$('selTap').value);
+  $('tapMsg').textContent='✔ '+msg; clearTimeout(studentReport.t);
+  studentReport.t=setTimeout(()=>$('tapMsg').textContent='',5000);
+  renderUI();
+}
+
+function resolveTicket(t,how){
+  t.status='RESOLVED'; t.resolvedAt=S.now;
+  log(`Ticket #${t.id} ${how} ${fmtTime(S.now)}`,'ok');
+  if(t.kind==='floor'){ const fl=S.floors[t.floor]; if(fl && fl.ticketId===t.id) fl.ticketId=null; }
+  if(t.kind==='leak'){
+    const h=hourOf(S.now), minsTo7 = h<7 ? (7-h)*60-D(S.now).getUTCMinutes() : 0;   // vs. discovery at 7 AM
+    const saved=Math.round((t.rate||12)*minsTo7);
+    if(saved>0){ S.kpi.nightSaved+=saved; log(`Night leak stopped – est. ${saved.toLocaleString()} L saved vs. discovery at 7 AM (total wasted ≈ ${Math.round(t.litres)} L)`,'ok'); }
+  }
+}
+
+/* escalateTickets(): rush hour 6–9 AM → any ticket open > 30 min becomes ESCALATED / HIGH priority */
+function escalateTickets(){
+  if(!isRush(S.now)) return;
+  S.tickets.forEach(t=>{
+    if(t.status!=='OPEN') return;
+    const age=(S.now-t.createdAt)/MIN;
+    if(age>30){ t.status='ESCALATED'; t.priority='HIGH'; t.escalatedAt=S.now;
+      log(`Rush-hour rule (6–9 AM): Ticket #${t.id} open ${Math.floor(age)} min > 30 → ESCALATED, priority HIGH`,'err'); }
+  });
+}
+
+/* autoResolve(): close tickets automatically when pressure / tank returns to normal */
+function autoResolve(p){
+  S.tickets.forEach(t=>{
+    if(t.status==='RESOLVED') return;
+    if(t.kind==='floor' && S.floors[t.floor].status==='NORMAL') resolveTicket(t,'Auto-Resolved');
+    else if(t.kind==='leak'){
+      t.cleanMin = (p.name==='LEAK'||p.name==='FAST DROP') ? 0 : t.cleanMin+1;
+      if(t.cleanMin>=5) resolveTicket(t,'Auto-Resolved (tank level stable)');
+    }
+  });
+}
+
+/* =====================================================================
+   FAULT ENGINE – runs every simulated minute (skipped in holiday mode)
+   ===================================================================== */
+function runEngine(){
+  /* --- pattern detection --- */
+  const p=classifyPattern(), prev=S.pattern.name;
+  if(p.name!==prev){
+    if(p.name==='FAST DROP') log(`Pattern watch: fast drop (−${p.drop.toFixed(1)}% in 4 min) – waiting to see if it stops`,'info');
+    else if(p.name==='NORMAL USAGE'){ log('Pattern 1 ✔ fast drop then stop = normal usage / washing → no complaint raised','ok'); S.kpi.spikesIgnored++; }
+    else if(p.name==='LEAK') log(`Pattern 2 ⚠ slow drop that never stops (~${p.rate.toFixed(0)} L/min) = leakage`,'err');
+    else if(prev==='LEAK' && p.name==='STABLE') log('Tank level stable again – leak pattern cleared','ok');
+  }
+  S.pattern=p;
+
+  /* --- 5-minute floor rule + laundry-day rule --- */
+  const tankOK=S.sensor.filtered>=25;
+  FLOORS.forEach(f=>{
+    const fl=S.floors[f];
+    if(fl.status==='NORMAL'){ fl.lowMin=0; fl.lowSince=null; fl.note=''; return; }
+    // Laundry-day rule: Sunday laundry hours → usage-caused pressure dips are NOT faults
+    if(isLaundry(S.now) && S.spike && !fl.fault){
+      fl.note='Laundry spike – ignored'; fl.lowMin=0; fl.lowSince=null;
+      if(!S.flags.laundryLogged){ S.flags.laundryLogged=true; log('Laundry-day rule (Sun 6–11 AM): usage spike detected → low pressure ignored, zero false alarms','ok'); }
+      return;
+    }
+    if(fl.lowSince===null){ fl.lowSince=S.now; fl.lowMin=0; }
+    if(!tankOK){ fl.note='Tank low – supply issue, not a floor fault'; return; }
+    fl.note=''; fl.lowMin++;
+    if(fl.lowMin===1){
+      const others=FLOORS.filter(x=>x!==f).every(x=>S.floors[x].status==='NORMAL');
+      log(`${f} Floor pressure ${fl.status} (${Math.round(fl.pressure)}%) – tank healthy ${S.sensor.filtered.toFixed(0)}%${others?' & other floors NORMAL → fault isolated to '+f+' floor':''}`,'warn');
+    }
+    if(fl.lowMin>=5 && !fl.ticketId){
+      log(`5-minute floor rule: ${f} floor low for 5 min while tank healthy → raising Water Interruption`,'err');
+      const t=createTicket({type:'Water Interruption',floor:f,source:'Auto',kind:'floor',detectMin:(S.now-fl.lowSince)/MIN});
+      fl.ticketId=t.id;
+    }
+  });
+
+  /* --- 2:00 AM leak rule (12–5 AM) / daytime persistent leak --- */
+  let lt=S.tickets.find(t=>t.kind==='leak' && t.status!=='RESOLVED');
+  if(p.name==='LEAK'){
+    S.leakMin++;
+    if(!lt){
+      const night=isNight(S.now);
+      if(night || S.leakMin>=120){
+        log(night?`Night-leak rule (12–5 AM): tank falling slowly ~${p.rate.toFixed(0)} L/min with no refill → night drop flagged`
+                 :`Slow drop persisted ${S.leakMin} min in daytime → leakage flagged`,'err');
+        lt=createTicket({type:night?'Night Leak':'Leakage',floor:'Tank',source:'Auto',kind:'leak'});
+        lt.base=S.hist[S.hist.length-46]; lt.rate=p.rate;
+      }
+    }
+  } else S.leakMin=0;
+  if(lt && lt.status!=='RESOLVED'){ lt.litres=Math.max(0,(lt.base-S.sensor.filtered)*CAP_L/100); if(p.name==='LEAK') lt.rate=p.rate; }
+
+  escalateTickets();
+  autoResolve(p);
+}
+
+/* one simulated minute */
+function stepMinute(){
+  S.now+=MIN;
+  const he=holidayEff();                                   // holiday transitions
+  if(he!==S.flags.holEff){
+    if(he) log('HOLIDAY MODE ACTIVE: routine checking paused · auto-reports OFF · 1-Tap emergency reports still accepted (logged quietly)','quiet');
+    else if(S.flags.holEff) log('Holiday mode ended – routine checks resumed','info');
+    S.flags.holEff=he;
+  }
+  const due=S.sched.filter(e=>e.at<=S.now); S.sched=S.sched.filter(e=>e.at>S.now); due.forEach(e=>e.fn());
+  physics();
+  readSensor();
+  if(!he) runEngine();
+}
+function tick(){ if(!S.paused){ for(let i=0;i<S.speed;i++) stepMinute(); } renderUI(); }
+
+/* =====================================================================
+   SCENARIOS
+   ===================================================================== */
+function flatHistory(level){
+  S.hist=[];S.rawHist=[];
+  for(let i=0;i<60;i++){const v=level+(Math.random()-.5)*.2;S.hist.push(v);S.rawHist.push(v);}
+  S.sensor.window=[level,level,level,level,level]; S.sensor.filtered=level; S.sensor.raw=level; S.sensor.rejectStreak=0;
+}
+/* common clean start for a scenario (tickets are kept so scenarios can be chained) */
+function prep({time=null,speed=10,holiday=false}={}){
+  if(time!==null) S.now=time;
+  S.spike=null; S.tank.leak=false; S.tank.pump=false; S.tank.level=85; S.sched=[]; S.leakMin=0; S.flags.laundryLogged=false;
+  flatHistory(85);
+  FLOORS.forEach(f=>{const fl=S.floors[f];fl.fault=null;fl.pressure=BASE_P[f];fl.status='NORMAL';fl.lowMin=0;fl.lowSince=null;fl.note='';});
+  S.pattern={name:'STABLE',rate:0,drop:0};
+  if(S.holiday.on && !holiday) log('(sim) Holiday mode switched OFF for this scenario','sim');
+  S.holiday.on=holiday; S.paused=false; S.speed=speed; syncInputs();
+}
+function dayAt(h,m=0){ const d=D(S.now); return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),h,m); }
+
+/* Scenario 1a – 3rd floor water drop: tank healthy, only 3rd floor loses pressure */
+function scenarioFloorDrop(){
+  prep({speed:10});
+  S.floors['3rd'].fault={level:8, until:S.now+25*MIN};
+  log('▶ SCENARIO: 3rd-floor water drop injected (pressure → ~8%, tank stays healthy). Expect: isolate floor → ticket after 5 min → auto-resolve.','sim');
+  renderUI();
+}
+/* Scenario 1b – 2 AM leak: slow continuous night drop, no refill */
+function scenarioNightLeak(){
+  prep({time:dayAt(2,0),speed:60});
+  S.tank.leak=true;
+  log('▶ SCENARIO: 2:00 AM – hidden leak opened (~12 L/min). Expect: night drop flagged after ~45 min, Night Leak ticket, liters wasted counting up. Use "Fix leak" to stop it.','sim');
+  renderUI();
+}
+/* Scenario 2 – Sunday laundry + 6–9 AM rush */
+function scenarioLaundryRush(){
+  const d=D(S.now); let t=Date.UTC(2026,10,22,6,20);   // Sun 22 Nov 2026
+  prep({time:t,speed:10});
+  S.spike={left:30,rate:1.0,dip:0.45,cool:6};
+  S.sched.push({at:t+5*MIN,fn:()=>submitReport('tap','2nd','Tap 3')});
+  S.sched.push({at:t+7*MIN,fn:()=>submitReport('tap','2nd','Tap 3')});
+  log('▶ SCENARIO: Sunday 6:20 AM – laundry rush (big usage spike) inside the 6–9 AM window. A genuine tap report arrives at 6:25 and stays open. Expect: spike ignored, 0 false alarms, escalation after 30 min.','sim');
+  renderUI();
+}
+/* Scenario 3 – holiday + 1-tap emergency reports */
+function scenarioHoliday(){
+  const t=Date.UTC(2026,11,22,10,0);                    // Tue 22 Dec 2026
+  prep({time:t,speed:10,holiday:true});
+  if(!S.holiday.from||!S.holiday.to){S.holiday.from='2026-12-20';S.holiday.to='2026-12-30';}
+  [['tap','3rd','Tap 2'],['tap','3rd','Tap 2'],['tap','3rd','Tap 2'],['dirty','1st','Tap 1'],['tap','2nd','Tap 5'],['dirty','1st','Tap 1']]
+    .forEach((r,i)=>S.sched.push({at:t+(i+1)*MIN,fn:()=>submitReport(r[0],r[1],r[2])}));
+  syncInputs();
+  log(`▶ SCENARIO: ${mdLabel(S.holiday.from)} → ${mdLabel(S.holiday.to)} holiday. Students send 1-Tap reports. Expect: quiet log, no auto reports, duplicates grouped, emergency tickets.`,'sim');
+  renderUI();
+}
+/* Normal usage spike – Pattern 1 */
+function scenarioUsageSpike(){
+  prep({speed:10});
+  S.spike={left:4,rate:3,dip:0.75,cool:6};
+  log('▶ SCENARIO: normal usage spike (washing) – ~12% drop in 4 minutes then it stops. Expect Pattern 1, no complaint.','sim');
+  renderUI();
+}
+function injectGlitch(){ S.sensor.glitch=true; log('(sim) Sensor glitch injected – next reading will be an outlier','sim'); }
+function fixLeak(){ S.tank.leak=false; log('(sim) Plumber fixed the leak','sim'); renderUI(); }
+function resetAll(){ freshState(); syncInputs(); renderUI(); }
+
+/* ---------- simulator controls ---------- */
+function togglePause(){ S.paused=!S.paused; renderUI(); }
+function toggleHoliday(){
+  S.holiday.on=!S.holiday.on;
+  log(`(sim) Holiday/Emergency mode ${S.holiday.on?'ON':'OFF'} (${mdLabel(S.holiday.from)} → ${mdLabel(S.holiday.to)})`,'sim');
+  renderUI();
+}
+function applySetTime(){
+  const ms=fromInput($('setTime').value); if(ms===null) return;
+  S.now=ms; S.sched=[]; log(`(sim) Clock set to ${fmtDate(ms)} ${fmtTime(ms)}`,'sim'); renderUI();
+}
+function syncInputs(){
+  $('setTime').value=toInput(S.now); $('hFrom').value=S.holiday.from; $('hTo').value=S.holiday.to;
+}
+
+/* =====================================================================
+   RENDERING
+   ===================================================================== */
+function renderUI(){
+  const he=holidayEff(), now=S.now;
+
+  /* status bar */
+  const hp=$('holPill');
+  hp.textContent='Holiday Mode '+(S.holiday.on?'ON':'OFF')+(S.holiday.on?(he?' · ACTIVE':' · starts '+mdLabel(S.holiday.from)):'');
+  hp.className='pill pillbtn'+(S.holiday.on?' on':'');
+  $('livePill').className='pill live'+(S.paused?' paused':''); $('liveTxt').textContent=S.paused?'PAUSED':'LIVE';
+  $('clockPill').textContent=fmtDate(now)+' · '+fmtTime(now);
+
+  /* simulator panel */
+  $('simClock').textContent=fmtTime(now); $('simDate').textContent=fmtDate(now);
+  $('spd').value=SPEEDS.indexOf(S.speed); $('spdLbl').textContent=S.speed+'x';
+  $('pauseBtn').textContent=S.paused?'▶ Run':'⏸ Pause';
+  $('holLbl').textContent=S.holiday.on?(he?'ON · ACTIVE':'ON'):'OFF';
+  if(document.activeElement!==$('tankSlider')) $('tankSlider').value=Math.round(S.tank.level);
+  $('tankSliderLbl').textContent=Math.round(S.tank.level)+'%';
+
+  /* tank */
+  const lvl=S.sensor.filtered, w=$('water');
+  w.style.height=clamp(lvl,0,100)+'%'; w.className='water'+(lvl<10?' crit':lvl<25?' low':'');
+  $('tankPct').textContent=Math.round(lvl)+'%';
+  $('tankBig').textContent=Math.round(lvl)+'%'+(lvl>=80?' FULL':lvl<25?' LOW':'');
+  const tb=$('tankBadge'); tb.textContent=lvl>=25?'NORMAL':lvl>=10?'LOW':'NO WATER'; tb.className='badge '+(lvl>=25?'b-green':lvl>=10?'b-amber':'b-red');
+  const leakOpen=S.tickets.find(t=>t.kind==='leak'&&t.status!=='RESOLVED');
+  $('tankLeak').style.display=leakOpen?'inline-block':'none';
+  $('tankUpd').textContent='Last updated: '+fmtTime(now)+' (sim clock) · '+(S.tank.pump?'pump refilling':'pump idle');
+  const s=S.sensor;
+  $('rawPct').textContent=s.raw.toFixed(1)+'%'; $('rawCm').textContent=((100-s.raw)/100*TANK_CM).toFixed(1)+' cm echo distance';
+  $('filPct').textContent=s.filtered.toFixed(1)+'%'; $('filCm').textContent=((100-s.filtered)/100*TANK_CM).toFixed(1)+' cm · window of '+s.window.length;
+  $('filterNote').textContent=(s.note?s.note+' · ':'')+'Outliers ignored so far: '+s.rejected+' (jumps > 30% in one reading are dropped)';
+
+  /* floors */
+  $('floors').innerHTML=FLOORS.map(f=>{
+    const fl=S.floors[f], cls={'NORMAL':'green','LOW':'amber','NO WATER':'red'}[fl.status];
+    const col={'green':'#22c55e','amber':'#f59e0b','red':'#ef4444'}[cls];
+    return `<div class="floor"><div class="row"><h4>${f} Floor</h4><span class="badge b-${cls}">${fl.status}</span></div>
+      <div class="bar"><i style="width:${Math.round(fl.pressure)}%;background:${col}"></i></div>
+      <div class="muted small">Pressure ${Math.round(fl.pressure)}%${fl.ticketId?' · Ticket #'+fl.ticketId:''}</div>
+      ${fl.lowSince?`<div class="nowater">No Water for <b>${Math.floor((now-fl.lowSince)/MIN)} min</b></div>`:''}
+      ${fl.note?`<div class="fnote">${fl.note}</div>`:''}</div>`;
+  }).join('');
+
+  renderTickets();
+  renderKPIs();
+  renderPattern(he);
+  renderLog();
+  drawChart();
+}
+
+function renderTickets(){
+  const sig=S.tickets.map(t=>[t.id,t.status,t.count,t.priority,Math.round(t.litres||0),t.emergency].join(':')).join('|');
+  if(sig!==S.flags.tsig){                                   // rebuild rows only when something changed (keeps buttons clickable)
+    S.flags.tsig=sig;
+    const rows=S.tickets.slice().reverse().map(t=>{
+      const sb={OPEN:'b-amber',ESCALATED:'b-red blink',RESOLVED:'b-blue'}[t.status];
+      const sub=[t.tap,t.litres>0?'~'+Math.round(t.litres).toLocaleString()+' L wasted':''].filter(Boolean).join(' · ');
+      return `<tr class="${t.status==='ESCALATED'?'esc':''}"><td><b>#${t.id}</b></td>
+        <td>${t.type}${t.count>1?`<span class="tag">×${t.count}</span>`:''}${t.priority==='HIGH'?'<span class="tag hi">HIGH</span>':''}${t.emergency?'<span class="tag em">EMERGENCY</span>':''}${sub?`<div class="sub">${sub}</div>`:''}</td>
+        <td>${floorLabel(t.floor)}</td><td>${fmtTime(t.createdAt)}</td><td><span class="badge ${sb}">${t.status}</span></td>
+        <td>${t.source}</td><td class="el" data-id="${t.id}"></td>
+        <td>${t.status!=='RESOLVED'?`<button class="rbtn" data-res="${t.id}">Resolve</button>`:''}</td></tr>`;
+    }).join('');
+    $('tbody').innerHTML=rows||'<tr><td colspan="8" class="muted">No tickets – all clear ✔</td></tr>';
+  }
+  document.querySelectorAll('#tbody .el').forEach(td=>{       // live elapsed timers
+    const t=S.tickets.find(x=>x.id===+td.dataset.id); if(!t) return;
+    td.textContent=fmtDur(((t.resolvedAt||S.now)-t.createdAt)/MIN)+(t.status==='RESOLVED'?' (closed)':'');
+  });
+}
+
+function renderKPIs(){
+  const det=S.tickets.filter(t=>t.kind==='floor'&&t.detectMin!==null);
+  const a=det.length?avg(det.map(t=>t.detectMin)):null;
+  $('kAvg').textContent=a===null?'—':a.toFixed(1)+' min';
+  $('kAvgS').textContent=a===null?'target < 5 min':(a<5?'✔ ':'✖ ')+'target < 5 min';
+  $('kSaved').textContent=Math.round(S.kpi.nightSaved).toLocaleString()+' L';
+  const open=S.tickets.filter(t=>t.status!=='RESOLVED').length;
+  $('kTix').textContent=open+' / '+(S.tickets.length-open);
+  $('kTixS').textContent=S.tickets.filter(t=>t.status==='ESCALATED').length+' escalated';
+  $('kFalse').textContent=S.kpi.falseAlarms; $('kFalseS').textContent=S.kpi.spikesIgnored+' spike(s) correctly ignored';
+}
+
+function renderPattern(he){
+  const p=S.pattern, nm=he?'PAUSED (holiday)':p.name;
+  $('patNow').textContent=nm;
+  $('p1').classList.toggle('active',!he&&(p.name==='FAST DROP'||p.name==='NORMAL USAGE'));
+  $('p2').classList.toggle('active',!he&&p.name==='LEAK');
+  const lt=S.tickets.find(t=>t.kind==='leak'&&t.status!=='RESOLVED');
+  $('p2info').textContent=lt?`⚠ Est. wasted: ${Math.round(lt.litres).toLocaleString()} L · leak rate ≈ ${Math.round(lt.rate||0)} L/min`:'Est. liters wasted: 0 L';
+  const chips=[['Night window 12–5 AM',isNight(S.now)],['Laundry day (Sun 6–11 AM)',isLaundry(S.now)],['Rush hour 6–9 AM',isRush(S.now)],['Holiday active',he]];
+  $('chips').innerHTML=chips.map(c=>`<span class="chip ${c[1]?'on':''}">${c[1]?'● ':'○ '}${c[0]}</span>`).join('');
+}
+
+function renderLog(){
+  const sig=S.log.length+'|'+(S.log.length?S.log[S.log.length-1].msg:'');
+  if(sig===S.flags.lsig) return; S.flags.lsig=sig;
+  $('log').innerHTML=S.log.slice(-150).reverse().map(l=>`<div class="ln ${l.level}"><span class="ts">${fmtTime(l.t)}</span>${l.msg}</div>`).join('');
+}
+
+/* live canvas line chart of tank level (filtered line + raw dots) */
+function drawChart(){
+  const c=$('chart'), dpr=window.devicePixelRatio||1, w=c.clientWidth, h=c.clientHeight; if(!w) return;
+  if(c.width!==Math.round(w*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
+  const g=c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  const pad={l:30,r:8,t:8,b:18}, pw=w-pad.l-pad.r, ph=h-pad.t-pad.b;
+  const y=v=>pad.t+(1-v/100)*ph;
+  g.font='10px system-ui'; g.fillStyle='#8fb5c4'; g.strokeStyle='rgba(255,255,255,.08)'; g.lineWidth=1;
+  [0,25,50,75,100].forEach(v=>{g.beginPath();g.moveTo(pad.l,y(v));g.lineTo(w-pad.r,y(v));g.stroke();g.fillText(v+'%',2,y(v)+3);});
+  const N=Math.min(120,S.hist.length); if(N<2) return;
+  const hs=S.hist.slice(-N), rs=S.rawHist.slice(-N), x=i=>pad.l+i/(N-1)*pw;
+  g.fillStyle='rgba(251,191,36,.55)'; rs.forEach((v,i)=>{g.beginPath();g.arc(x(i),y(v),1.4,0,6.3);g.fill();});
+  const nm=S.pattern.name; g.strokeStyle=nm==='LEAK'?'#f87171':(nm==='FAST DROP'||nm==='NORMAL USAGE')?'#fbbf24':'#2dd4bf'; g.lineWidth=2;
+  g.beginPath(); hs.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v))); g.stroke();
+  g.fillStyle='#8fb5c4'; g.fillText(fmtTime(S.now-(N-1)*MIN),pad.l,h-4); g.textAlign='right'; g.fillText(fmtTime(S.now),w-pad.r,h-4); g.textAlign='left';
+}
+
+/* =====================================================================
+   INIT
+   ===================================================================== */
+function init(){
+  freshState();
+  $('spd').addEventListener('input',e=>{S.speed=SPEEDS[+e.target.value];renderUI();});
+  $('tankSlider').addEventListener('input',e=>{                 // manual tank level
+    const v=+e.target.value; S.tank.level=v; flatHistory(v); S.pattern={name:'STABLE',rate:0,drop:0};
+    log(`(sim) Tank level manually set to ${v}%`,'sim'); renderUI();
+  });
+  $('hFrom').addEventListener('change',e=>{S.holiday.from=e.target.value;renderUI();});
+  $('hTo').addEventListener('change',e=>{S.holiday.to=e.target.value;renderUI();});
+  $('tbody').addEventListener('click',e=>{                      // staff "Resolve" button
+    const b=e.target.closest('[data-res]'); if(!b) return;
+    const t=S.tickets.find(x=>x.id===+b.dataset.res); if(t&&t.status!=='RESOLVED'){resolveTicket(t,'Resolved by staff');renderUI();}
+  });
+  window.addEventListener('resize',drawChart);
+  if(window.innerWidth<=900) $('simBox').removeAttribute('open');   // simulator collapsed on phones
+  syncInputs(); renderUI();
+  setInterval(tick,1000);                                          // 1 real second = `speed` simulated minutes
+}
+init();
+</script>
+</body>
+</html>
